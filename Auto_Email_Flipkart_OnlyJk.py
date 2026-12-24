@@ -112,7 +112,7 @@ def _duration_label(duration, unit, start_date, end_date):
 
 
 def send_request_report(request_id, recipient, product, start_date, end_date, workbook, review_count, status,
-                        duration=None, duration_unit=None, platform="Flipkart", no_reviews=False):
+                        duration=None, duration_unit=None, platform="Flipkart", no_reviews=False, cc=()):
     """Send exactly one request-scoped workbook, guarded by a persistent idempotency marker.
 
     A marker is claimed before contacting SMTP. An interrupted/uncertain attempt is intentionally
@@ -147,6 +147,8 @@ def send_request_report(request_id, recipient, product, start_date, end_date, wo
             json.dump(record, stream)
         msg = EmailMessage()
         msg["To"] = recipient
+        if cc:
+            msg["Cc"] = ", ".join(cc)
         from product_resolver import short_product_name
         product = short_product_name(product)
         msg["Subject"] = f"{platform} review report: {product} ({start_date} to {end_date})"
