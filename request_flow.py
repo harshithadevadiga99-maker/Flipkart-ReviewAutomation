@@ -68,6 +68,7 @@ class ReportRequest:
     start_date: date
     end_date: date
     append: bool = False
+    extra_recipients: tuple = ()
 
     @classmethod
     def from_mapping(cls, data):
@@ -95,10 +96,21 @@ class ReportRequest:
                 raise ValueError("START_DATE does not match DURATION, DURATION_UNIT, and END_DATE")
         # Append is ON only for an explicit true/1/yes; missing or anything else = OFF (safe default).
         append = get("APPEND").lower() in ("true", "1", "yes")
-        return cls(rid, url, duration, get("DURATION_UNIT").lower(), email, start, end, append)
+        extra, seen = [], {email.lower()}
+        for address in re.split(r"[,;\s]+", get("EXTRA_RECIPIENTS")):
+            if not address or address.lower() in seen:
+                continue
+            if not EMAIL_RE.fullmatch(address):
+                raise ValueError("an additional recipient email is invalid")
+            seen.add(address.lower())
+            extra.append(address)
+        if len(extra) > 10:
+            raise ValueError("at most 10 additional recipient emails are allowed")
+        return cls(rid, url, duration, get("DURATION_UNIT").lower(), email, start, end, append, tuple(extra))
 
     def as_dict(self):
         return {"request_id": self.request_id, "product_url": self.product_url, "duration": self.duration,
                 "duration_unit": self.duration_unit, "recipient_email": self.recipient_email,
                 "start_date": self.start_date.isoformat(), "end_date": self.end_date.isoformat(),
-                "append": self.append}
+                "append": self.append,
+                "extra_recipients": list(self.extra_recipients)}
