@@ -24,6 +24,11 @@ on:
         description: Recipient of the Excel report
         required: true
         type: string
+      EXTRA_RECIPIENTS:
+        description: Additional report recipients, comma-separated
+        required: false
+        default: ""
+        type: string
       START_DATE:
         description: Inclusive start date (YYYY-MM-DD)
         required: true
@@ -82,6 +87,9 @@ jobs:
           foreach ($v in @($e.inputs.RECIPIENT_EMAIL, $e.inputs.PRODUCT_URL)) {
             if ($v) { Write-Host "::add-mask::$v" }
           }
+          foreach ($v in "$($e.inputs.EXTRA_RECIPIENTS)" -split "[,;\s]+") {
+            if ($v) { Write-Host "::add-mask::$v" }
+          }
 
       - name: Check out project
         uses: actions/checkout@v4
@@ -103,6 +111,7 @@ jobs:
         env:
           PRODUCT_URL: ${{ inputs.PRODUCT_URL }}
           RECIPIENT_EMAIL: ${{ inputs.RECIPIENT_EMAIL }}
+          EXTRA_RECIPIENTS: ${{ inputs.EXTRA_RECIPIENTS }}
         run: python run_request.py --from-env
 
       - name: Update Google Sheet
