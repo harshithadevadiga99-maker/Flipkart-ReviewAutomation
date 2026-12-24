@@ -50,6 +50,8 @@ status_label = "Completed" if str(result.get("status", "")).strip().lower() in (
 msg = EmailMessage()
 msg["From"] = user
 msg["To"] = recipient
+if os.environ.get("EXTRA_RECIPIENTS", "").strip():
+    msg["Cc"] = os.environ["EXTRA_RECIPIENTS"].strip()
 msg["Subject"] = f"{platform} review report: {product} ({start} to {end})"
 msg["X-Request-ID"] = REQUEST_ID
 msg.set_content(
