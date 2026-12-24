@@ -135,6 +135,7 @@ function enqueueSubmission_(e) {
     if (!/^\d+$/.test(durationRaw) || Number(durationRaw) < 1 || Number(durationRaw) > 120) throw new Error("Duration must be an integer from 1 to 120");
     if (["weeks", "months", "years"].indexOf(unit) < 0) throw new Error("Duration Unit must be Weeks, Months, or Years");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) throw new Error("Collect respondent email addresses in Google Forms");
+    extraRecipients_(pick("Recipient Emails"), recipient);     // throws on a bad address
 
     const now = new Date();
     const tz = Session.getScriptTimeZone();
@@ -270,7 +271,8 @@ function inputsFromRow_(headers, values, cols, tz) {
   if (!requestId || !validProductUrl_(productUrl) || !recipient || !startDate || !endDate) return null;
   return buildWorkflowInputs_({requestId: requestId, productUrl: productUrl, duration: Number(dm[1]),
     durationUnit: unit, recipientEmail: recipient, startDate: startDate, endDate: endDate,
-    append: appendFlag_(byTitle("Append"))});
+    append: appendFlag_(byTitle("Append")),
+    extraRecipients: extraRecipients_(byTitle("Recipient Emails"), recipient)});
 }
 
 function queueSetting_(name) {
@@ -295,7 +297,8 @@ function buildWorkflowInputs_(fields) {
     RECIPIENT_EMAIL: String(fields.recipientEmail),
     START_DATE: String(fields.startDate),
     END_DATE: String(fields.endDate),
-    APPEND: String(fields.append || "false")
+    APPEND: String(fields.append || "false"),
+    EXTRA_RECIPIENTS: String(fields.extraRecipients || "")
   };
 }
 
@@ -360,6 +363,20 @@ function rowValueByTitle_(headers, values, title) {
 // The respondent email is collected automatically by Google Forms ("Email address").
 function recipientFromForm_(values) {
   return pickValue_(values, "Email Address");
+}
+
+// Optional form question "Recipient Emails": addresses separated by commas, semicolons, spaces or new lines.
+// Returns a comma-separated list without duplicates and without the submitter's own address.
+function extraRecipients_(raw, submitter) {
+  const seen = {};
+  seen[String(submitter).trim().toLowerCase()] = true;
+  const out = [];
+  String(raw || "").split(/[,;\s]+/).filter(Boolean).forEach(a => {
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(a)) throw new Error("Invalid recipient email: " + a);
+    if (!seen[a.toLowerCase()]) { seen[a.toLowerCase()] = true; out.push(a); }
+  });
+  if (out.length > 10) throw new Error("Add at most 10 recipient emails");
+  return out.join(",");
 }
 
 // Form checkbox "Append": "Yes" = true. Empty, missing or anything else = false (the safe default).
