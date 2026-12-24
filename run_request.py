@@ -58,14 +58,14 @@ def _cleanup_request_temps(request_dir):
             log.warning("Could not remove temporary report file %s", item.name)
 
 
-def _send_with_retry(*args, attempts=6, delay=30):
+def _send_with_retry(*args, attempts=6, delay=30, cc=()):
     """The report e-mail is the point of the whole run, so a brief DNS/network drop (gaierror) must not
     lose it: retry for a few minutes before giving up."""
     from Auto_Email_Flipkart_OnlyJk import send_request_report
     last = None
     for n in range(1, attempts + 1):
         try:
-            return send_request_report(*args)
+            return send_request_report(*args, cc=cc)
         except Exception as exc:
             last = exc
             log.warning("Report e-mail attempt %d/%d failed (%s); retrying in %ds", n, attempts, type(exc).__name__, delay)
@@ -80,6 +80,7 @@ def run(data):
     status_path = out / "request_status.json"
     state = {**request.as_dict(), "status": "Running", "started_at": datetime.now().isoformat(timespec="seconds")}
     state.pop("recipient_email", None)
+    state.pop("extra_recipients", None)
     status_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
     settings, selectors = load_config()
     _cleanup_old_diagnostics(settings.get("diagnostics_keep_days", 7))
@@ -147,7 +148,7 @@ def run(data):
             log.info("Request %s was already stored; re-sending the saved report without appending again", request.request_id)
             delivery = _send_with_retry(request.request_id, request.recipient_email, resolved_name,
                                         request.start_date.isoformat(), request.end_date.isoformat(), workbook,
-                                        0, "success", request.duration, request.duration_unit)
+                                        0, "success", request.duration, request.duration_unit, cc=request.extra_recipients)
             state.update(status="Email Sent", email_delivery=delivery, report_mode="resent",
                          completed_at=datetime.now().isoformat(timespec="seconds"))
             status_path.write_text(json.dumps(state, indent=2, default=str), encoding="utf-8")
@@ -169,7 +170,7 @@ def run(data):
             state["status"] = "Completed"
             delivery = _send_with_retry(request.request_id, request.recipient_email, resolved_name,
                                         request.start_date.isoformat(), request.end_date.isoformat(), None,
-                                        0, "success", request.duration, request.duration_unit, "Flipkart", True)
+                                        0, "success", request.duration, request.duration_unit, "Flipkart", True, cc=request.extra_recipients)
             state["email_delivery"] = delivery
             state["status"] = "Email Sent"
             if result.get("status") == "no_reviews":   # page showed no reviews at all: let the admin double-check
@@ -195,7 +196,7 @@ def run(data):
             delivery = _send_with_retry(request.request_id, request.recipient_email, resolved_name,
                                            request.start_date.isoformat(), request.end_date.isoformat(), workbook,
                                            result.get("valid_reviews", 0), result["status"],
-                                           request.duration, request.duration_unit)
+                                           request.duration, request.duration_unit, cc=request.extra_recipients)
             state["email_delivery"] = delivery
             state["status"] = "Email Sent" if state["status"] == "Completed" else "Partial"
         else:
@@ -228,13 +229,15 @@ def main(argv=None):
     parser.add_argument("--start-date", default=None)
     parser.add_argument("--end-date", default=None)
     parser.add_argument("--append", default=None)
+    parser.add_argument("--extra-recipients", default=None)
     args = vars(parser.parse_args(argv))
     keys = ("REQUEST_ID", "RECIPIENT_EMAIL", "DURATION", "DURATION_UNIT")
     data = {key: (os.environ.get(key, "") if args["from_env"] else args[key.lower()] or "") for key in keys}
     data.update(PRODUCT_URL=(os.environ.get("PRODUCT_URL", "") if args["from_env"] else args["product_url"] or ""),
                 START_DATE=(os.environ.get("START_DATE", "") if args["from_env"] else args["start_date"] or ""),
                 END_DATE=(os.environ.get("END_DATE", "") if args["from_env"] else args["end_date"] or ""),
-                APPEND=(os.environ.get("APPEND", "") if args["from_env"] else args["append"] or ""))
+                APPEND=(os.environ.get("APPEND", "") if args["from_env"] else args["append"] or ""),
+                EXTRA_RECIPIENTS=(os.environ.get("EXTRA_RECIPIENTS", "") if args["from_env"] else args["extra_recipients"] or ""))
     try:
         return run(data)
     except (ValueError, OSError) as exc:
